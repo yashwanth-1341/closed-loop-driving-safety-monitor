@@ -46,6 +46,22 @@ too, but CARLA 1.0 hardly draws it, so it is not shown.*
 | Town04, motorway | 0.845 | 0.958 | 0.801 | 0.657 |
 | **Both, all conditions** | **0.858** | 0.964 | 0.796 | 0.703 |
 
+**Closed-loop drives in the two unseen towns.** Routes of 300 m (city) and 500 m (motorway) with other traffic, chosen by
+random seed and not looked at before:
+
+| Town | Condition | Drives | Arrived | Collisions |
+|---|---|---|---|---|
+| Town05, city | Noon, rain at dusk, wet night | 12 | **12** | 0 |
+| Town04, motorway | Noon, rain at dusk | 8 | **8** | 0 |
+
+| Fault after 6 s, city, rain at dusk | Drives | Safe stop | Stopping distance |
+|---|---|---|---|
+| Camera lost, frozen, noisy, glare; network hangs | 10 | **10** | 10.3 m median, 11.7 m at most |
+
+The sample is small: 8 different routes, repeated in different weather, and two drives per fault. There was no comparison
+without the monitor in CARLA. In 8 of the 20 normal drives the monitor or the emergency brake stepped in although no fault
+was injected; all 8 still arrived. Raw results: [results.jsonl](docs/carla/results.jsonl).
+
 **What CARLA taught the monitor.** In the first glare drive the car kept going at 32 km/h with an almost white camera
 image. The network had stayed confident, so the confidence check that works in MetaDrive did not fire. The monitor now also
 measures how much of the image is washed out: at most 21 % in 4,010 normal images, at least 42 % under the injected glare,
