@@ -1,18 +1,20 @@
 # Closed-loop driving with a safety-monitored perception stack
 
 A neural network looks at the road. Plain, testable code turns its output into a bird's-eye view, plans a path and
-drives. An independent monitor cross-checks the network against lidar and brakes when something is wrong. Everything
-runs in closed loop in the [MetaDrive](https://github.com/metadriverse/metadrive) simulator on an Apple M4 laptop.
+drives. An independent monitor cross-checks the network against lidar and stops the car when something is wrong.
+Everything runs in closed loop: in [CARLA](https://carla.org) for photorealistic towns and weather, and in
+[MetaDrive](https://github.com/metadriverse/metadrive) for a large repeatable benchmark on an Apple M4 laptop.
 
-![Four-panel demo: camera, segmentation, bird's-eye view, telemetry](docs/demo.gif)
+![Four-panel demo in CARLA: camera, segmentation, bird's-eye view, telemetry](docs/demo.gif)
 
-*First clip: a normal left turn at a junction. Second clip: glare hits the camera, the network's mask falls apart,
-confidence drops below the calibrated threshold and the emergency brake stops the car.*
+*CARLA 1.0. First clip: city centre in the rain at dusk. Second: motorway at sunset, a town the network never saw in
+training. Third: glare blinds the camera, the monitor rejects the image and the car stops safely after 7.8 m.*
 
-Full videos: [normal drive](docs/nominal.mp4) · [glare, monitor on](docs/glare_monitor_on.mp4) · frozen camera with
-[monitor on](docs/freeze_monitor_on.mp4) (stops) and [monitor off](docs/freeze_monitor_off.mp4) (leaves the road). They show
-development maps, which were not used to train the network. The sharp camera image is rendered for the viewer only; the
-network sees 320x192 pixels.
+**Full videos:** [rainy city](docs/carla/city_rain_dusk.mp4) · [motorway at sunset](docs/carla/motorway_sunset.mp4) ·
+[unseen city at noon](docs/carla/unseen_city_noon.mp4) · [camera glare](docs/carla/camera_glare.mp4) ·
+[frozen camera](docs/carla/camera_freeze.mp4)
+
+The sharp camera image is rendered for the viewer only; the network sees 320x192 pixels.
 
 ## CARLA: photorealistic towns, weather and light
 
@@ -44,7 +46,15 @@ too, but CARLA 1.0 hardly draws it, so it is not shown.*
 | Town04, motorway | 0.845 | 0.958 | 0.801 | 0.657 |
 | **Both, all conditions** | **0.858** | 0.964 | 0.796 | 0.703 |
 
+**What CARLA taught the monitor.** In the first glare drive the car kept going at 32 km/h with an almost white camera
+image. The network had stayed confident, so the confidence check that works in MetaDrive did not fire. The monitor now also
+measures how much of the image is washed out: at most 21 % in 4,010 normal images, at least 42 % under the injected glare,
+limit 25 %. The same drive then ends in a safe stop.
+
 ## Benchmark in MetaDrive
+
+Videos of a frozen camera in MetaDrive: [monitor on](docs/freeze_monitor_on.mp4) (stops) and
+[monitor off](docs/freeze_monitor_off.mp4) (leaves the road).
 
 20 maps, four per road type (roundabouts, highways, T-junctions, crossroads, ramps), never used for training, tuning or
 debugging. Code and thresholds were frozen before the first run.
@@ -124,7 +134,7 @@ flowchart LR
 | `adpipe/simulation/` | MetaDrive: sensor rig, noisy navigation, fault injection, dataset recording |
 | `adpipe/carla_sim/` | The same interface for CARLA 1.0. Adds recording, HD photos, geometry checks and weather |
 | `adpipe/evaluation/` | Closed-loop runner, benchmark, 4-panel dashboard, video and GIF export |
-| `tests/` | 82 tests, 6 more with the CARLA client; the logic tests need neither simulator nor network |
+| `tests/` | 83 tests, 6 more with the CARLA client; the logic tests need neither simulator nor network |
 
 ## How it works
 
@@ -213,8 +223,13 @@ python -m adpipe.evaluation.benchmark              # about 35 minutes on an M4
 - **A lidar that silently reports free space is not detected.** The monitor has no check for it.
 - **Not ISO 26262 compliant.** The doer/checker split, independent braking channel, bounded reaction times and safe
   state are ideas from the standard. There is no hazard analysis, ASIL allocation or qualified toolchain.
-- **Simulation only.** One lighting condition, no weather, few vehicle models. The scores say nothing about real images.
-- The bird's-eye view assumes a flat road, which holds in MetaDrive.
+- **Simulation only.** MetaDrive has one lighting condition and no weather, and CARLA is still rendered. The scores say
+  nothing about real images.
+- **CARLA is made easier in three ways.** Traffic lights turn green for the car, the lidar only reports road users, and the
+  route is given. Top speed is 32 km/h, also on the motorway.
+- **False alarms in CARLA.** Oncoming cars in a curve can trigger a short emergency brake, and in a very tight bend the
+  "road not visible" check stopped a healthy car, which then drove on by itself.
+- The bird's-eye view assumes a flat road, which holds in MetaDrive but not everywhere in CARLA.
 - The route comes from the simulator with synthetic error. There is no real localisation.
 - The car does not change lanes and does not read traffic lights.
 - The network was trained on cars and trucks only, never on pedestrians or cyclists.

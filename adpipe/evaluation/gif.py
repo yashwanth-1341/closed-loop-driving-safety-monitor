@@ -1,6 +1,6 @@
 """Cut clips out of dashboard videos and join them into one GIF with a palette made for exactly these frames.
 
-Usage: python -m adpipe.evaluation.gif docs/demo.gif docs/nominal.mp4:19:26 docs/glare_monitor_on.mp4:3.5:10
+Usage: python -m adpipe.evaluation.gif docs/demo.gif docs/carla/city_rain_dusk.mp4:19:24 docs/carla/camera_glare.mp4:4.8:9
 """
 import argparse
 import subprocess

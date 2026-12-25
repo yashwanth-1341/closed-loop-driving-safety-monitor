@@ -202,3 +202,14 @@ def test_yields_to_crossing_traffic_on_a_collision_course():
                                        ((20.0, -8.0), (0.0, 0.0))])  # parked
 def test_does_not_yield_without_a_conflict(start, vel):
     assert np.isinf(crossing_gap(start, vel, 8.0)[0])
+
+
+def test_a_blinded_camera_is_implausible_even_if_the_network_is_confident():
+    from adpipe.safety_monitor.monitor import image_plausible
+    from adpipe.simulation.faults import glare
+    image = good_rgb()
+    assert image_plausible(image, max_white=0.25)
+    assert not image_plausible(glare(image), max_white=0.25)
+    white_van = image.copy()
+    white_van[60:140, 100:180] = 255  # 10 % of the image
+    assert image_plausible(white_van, max_white=0.25)

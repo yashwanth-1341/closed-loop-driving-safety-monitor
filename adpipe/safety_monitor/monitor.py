@@ -47,6 +47,10 @@ MIN_ROAD_SHARE = 0.60
 DEGRADED_SPEED = 4.0  # m/s
 STOP_DECEL = 3.0  # m/s^2
 RECOVER_FRAMES = 15
+# Share of nearly white pixels above which the camera counts as blinded. The network stays confident under glare in CARLA,
+# so its own confidence cannot reveal it. 4,010 clean CARLA images in eight conditions: at most 0.21. Same images with the
+# injected glare: at least 0.42. Off for MetaDrive (1.0), so its published benchmark still matches the code.
+MAX_WHITE = 0.25 if C.PROFILE == "carla" else 1.0
 
 _v, _u = np.mgrid[:C.H, :C.W]
 ROAD_PROBE = (_v > 0.80 * C.H) & (np.abs(_u - C.W / 2) < 0.2 * C.W)  # directly ahead of the bumper
@@ -60,7 +64,9 @@ class Health:
     trust_lidar: bool = True
 
 
-def image_plausible(rgb: np.ndarray) -> bool:
+def image_plausible(rgb: np.ndarray, max_white: float = MAX_WHITE) -> bool:
+    if (rgb.min(2) >= 240).mean() > max_white:
+        return False
     g = rgb[::2, ::2].mean(2)
     # Pixel-to-pixel roughness of a real frame is low; heavy sensor noise makes it jump.
     rough = np.abs(np.diff(g, axis=1)).mean()
