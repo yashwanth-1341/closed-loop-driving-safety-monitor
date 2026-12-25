@@ -1,0 +1,199 @@
+# Closed-loop driving with a safety-monitored perception stack
+
+A neural network looks at the road. Plain, testable code turns its output into a bird's-eye view, plans a path and
+drives. An independent monitor cross-checks the network against lidar and brakes when something is wrong. Everything
+runs in closed loop in the [MetaDrive](https://github.com/metadriverse/metadrive) simulator on an Apple M4 laptop.
+
+![Four-panel demo: camera, segmentation, bird's-eye view, telemetry](docs/demo.gif)
+
+*First clip: a normal left turn at a junction. Second clip: glare hits the camera, the network's mask falls apart,
+confidence drops below the calibrated threshold and the emergency brake stops the car.*
+
+Full videos: [normal drive](docs/nominal.mp4) · [glare, monitor on](docs/glare_monitor_on.mp4) · frozen camera with
+[monitor on](docs/freeze_monitor_on.mp4) (stops) and [monitor off](docs/freeze_monitor_off.mp4) (leaves the road). They show
+development maps, which were not used to train the network. The sharp camera image is rendered for the viewer only; the
+network sees 320x192 pixels.
+
+## Benchmark
+
+20 maps, four per road type (roundabouts, highways, T-junctions, crossroads, ramps), never used for training, tuning or
+debugging. Code and thresholds were frozen before the first run.
+
+| Metric | Result |
+|---|---|
+| Segmentation mIoU, 1,000 frames | **0.969** (background 0.996, drivable 0.996, lane line 0.957, obstacle 0.928) |
+| Inference on M4, 320x192, PyTorch MPS | **4.7 ms** mean, 5.3 ms p99, 213 FPS |
+| Inference on M4, ONNX Runtime CoreML / CPU | 8.9 ms / 11.3 ms mean, 112 / 89 FPS |
+| Safe stop after a camera or network fault | **100 %** with the monitor (120 of 120 drives), 0 % without |
+| Zero-collision rate, no fault | **85 %** (17 of 20 maps) |
+| Destination reached, no fault | **70 %** (14 of 20; 3 collisions, 2 got stuck, 1 ran out of time) |
+| Mean distance from lane centre, no fault | 0.04 m |
+
+Two of the three collisions are side contacts with other cars in roundabouts. In the third, another car hits the ego car
+while it is standing still. Without the monitor the result is 15 arrivals and 2 collisions, so on healthy sensors the
+monitor does not help. It earns its place when the camera or the network breaks. Closed-loop drives use the ONNX CPU model.
+
+**With injected faults.** Ten of the maps, two per road type, each driven twice:
+
+| Fault, 6 s into the drive | Monitor | Drives | Arrived | Safe stop | Collision | Left road | Stuck / timeout |
+|---|---|---|---|---|---|---|---|
+| Camera or network: lost, black, frozen, noisy, glare, hung | on | 120 | 0 | **120** | 0 | 0 | 0 |
+| | off | 120 | 22 | 0 | 9 | **41** | 48 |
+| Network misses all vehicles | on | 20 | 14 | 0 | 4 | 0 | 2 |
+| | off | 20 | 16 | 0 | 2 | 0 | 2 |
+| Lidar lost | on | 20 | 12 | 0 | 3 | 0 | 5 |
+| | off | 20 | 16 | 0 | 2 | 0 | 2 |
+| Lidar silently reports free space | on | 20 | 17 | 0 | 1 | 0 | 2 |
+| | off | 20 | 18 | 0 | 0 | 0 | 2 |
+
+The monitor reacts to a camera or network fault within 0.2 s and the car is stationary after 6.1 m (median), 9.4 m at
+most. The price is availability: some of those drives would have arrived without it. For the other three faults this
+benchmark shows no benefit.
+
+MetaDrive drives are not perfectly repeatable, so the whole benchmark was run twice. 216 of 220 drives ended the same way
+both times, including every no-fault drive. With 20 drives per row, small differences between rows mean little.
+
+**Earlier rounds.** After every round its maps become development maps and the next round uses new ones, so rounds cannot
+be compared directly. The previous version was therefore also driven on the current maps:
+
+| No fault, monitor on | Maps | Arrived | Collisions |
+|---|---|---|---|
+| Previous version | its own 20 benchmark maps | 16 | 0 |
+| Previous version | the current 20 | 15 | 2 |
+| Current version | the current 20 | 14 | 3 |
+
+The current version fixes a failure in tight turns at T-junctions: 16 of 16 T-junction development maps arrive, 12 before.
+It also stays closer to the lane centre (0.26 m instead of 0.34 m at the 95th percentile, on the maps where both
+arrive). It is not better at dealing with other traffic.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  CAM[RGB camera] --> NET["perception/<br/>MobileNetV3 U-Net"]
+  NET -- mask --> BEV["planning/<br/>BEV + lane polynomials"]
+  NAV[Noisy navigation route] --> BEV
+  BEV -- trajectory --> CTRL["control/<br/>Pure Pursuit + speed"]
+  NET -- mask --> FUS["safety_monitor/<br/>camera + lidar fusion"]
+  LID[2D lidar] --> FUS
+  BEV -- corridor --> FUS
+  FUS -- lead distance --> CTRL
+  CTRL --> GATE["safety_monitor/<br/>checks, AEB, command limits"]
+  NET -- confidence --> GATE
+  LID -- raw --> GATE
+  FUS -- disagreement --> GATE
+  GATE --> CAR[Vehicle]
+```
+
+| Package | Contents |
+|---|---|
+| `adpipe/perception/` | Network, training, ONNX export and inference. The only learned part; it never issues a command |
+| `adpipe/planning/` | Inverse perspective mapping, polynomial lane fit, trajectory |
+| `adpipe/control/` | Pure Pursuit steering, curvature-aware speed control with car-following |
+| `adpipe/safety_monitor/` | Camera/lidar fusion, plausibility checks, AEB state machine, command limits |
+| `adpipe/simulation/` | MetaDrive: sensor rig, noisy navigation, fault injection, dataset recording |
+| `adpipe/carla_sim/` | The same interface for CARLA 1.0. Sensors, labels and vehicle are checked against a real server; fine-tuning is in progress, no driving results yet |
+| `adpipe/evaluation/` | Closed-loop runner, benchmark, 4-panel dashboard, video and GIF export |
+| `tests/` | 82 tests, 6 more with the CARLA client; the logic tests need neither simulator nor network |
+
+## How it works
+
+**Perception.** MobileNetV3-Large encoder with a slim U-Net decoder: 4.6 M parameters, 320x192 input, four classes
+(background, drivable, lane line, obstacle). Trained on 4,000 frames from 40 maps that MetaDrive's expert driver recorded.
+
+**Bird's-eye view.** The mask is warped onto a 40 x 20 m grid with 10 cm cells, measured from the front bumper. In that
+grid each lane boundary is fitted as `x = a*y^2 + b*y + c`. The fit starts with the reliable near markings and grows
+outwards, so it follows bends. Two boundaries give the centreline directly, one gives it by a half-lane offset. Fits with
+the wrong lane width or an implausible slope are rejected, and the fit ends where the road bends too tightly for a
+parabola. If the lane is lost, the planner searches sideways for a position
+with paint on both sides.
+
+**Navigation.** Junctions have no lane markings, so vision alone cannot know where to turn. The stack also receives a
+route with a GPS-like error of 0.4 m (1 sigma). Markings correct that error. The last correction is held through the junction as an offset fixed to the ground, so it stays
+right while the car turns, and is refined as soon as the markings of the exit road come into view.
+
+**Control.** Pure Pursuit steers the rear axle along the trajectory, with a shorter look-ahead in tight bends so that it does not cut the
+corner. The target speed looks 45 m ahead: each bend limits lateral
+acceleration to 2 m/s^2, and the car starts braking gently early enough to arrive at that speed. It follows the car ahead,
+and tracks every nearby lidar object separately to react early to vehicles that cut in or cross its path.
+
+**Safety monitor.** Rules only, no learning.
+
+```mermaid
+stateDiagram-v2
+  NOMINAL --> WARNING: condition building up
+  WARNING --> NOMINAL: cleared
+  WARNING --> AEB_ACTIVE: collision, missed or confidence
+  NOMINAL --> AEB_ACTIVE: collision
+  AEB_ACTIVE --> HOLD: stationary
+  AEB_ACTIVE --> NOMINAL: obstacle gone
+  HOLD --> NOMINAL: healthy again
+```
+
+| AEB trigger | Condition | Braking |
+|---|---|---|
+| `collision` | Raw lidar on the car's actual arc needs more than 4.5 m/s^2 to avoid impact. Independent of the network | full, 11 m/s^2 |
+| `missed` | Lidar sees an obstacle in the BEV corridor, the camera does not, and avoiding it needs more than 2 m/s^2 | full, 11 m/s^2 |
+| `confidence` | Network confidence below threshold for 3 frames (0.3 s) | 5 m/s^2 |
+
+A confidence drop does not brake with full force on purpose: no obstacle is known to be ahead, and an unexplained full stop
+invites a rear-end collision. Lost, frozen or implausible images and missed deadlines lead to a controlled stop at 3 m/s^2.
+A lost lidar or a lasting disagreement between the sensors caps the speed at 14 km/h.
+
+**Why confidence is not softmax.** The network stays sure of itself while it fails. Under strong glare, road IoU on 200
+validation frames fell from 0.997 to 0.48, yet mean softmax confidence only moved from 0.998 to 0.990. The monitor uses the
+5th percentile of the winning logit in the road half of the image instead, which fell from 5.9 to 2.5. The threshold of 4.16
+flags every one of those glare frames and no clean one. `adpipe.perception.calibrate` reproduces it.
+
+## Run it
+
+```bash
+uv venv --python 3.11 .venv && source .venv/bin/activate
+uv pip install -r requirements.txt              # exact versions: requirements.lock.txt
+python -m metadrive.pull_asset                  # simulator 3D assets, 134 MB
+
+python -m adpipe.simulation.collect             # 60 maps, 6,000 frames
+python -m adpipe.perception.train --epochs 12   # Apple GPU (mps)
+python -m adpipe.perception.export              # ONNX, parity check, latency benchmark
+python -m adpipe.perception.calibrate           # confidence threshold; copy it to MIN_CONFIDENCE in aeb.py
+python -m pytest
+
+# One drive with the 4-panel video
+python -m adpipe.evaluation.drive --family highway --seed 216 --fault camera_glare --video runs/demo.mp4
+# Best 10 seconds as a GIF
+python -m adpipe.evaluation.gif runs/demo.gif runs/demo.mp4:2:12
+```
+
+To repeat the benchmark, record its 20 maps first, then run it:
+
+```bash
+python -m adpipe.simulation.collect --family roundabout --seeds 120 121 122 123 --frames 50 --every 8
+# likewise: highway 220-223, t_junction 320-323, crossroads 420-423, ramps 520-523
+python -m adpipe.evaluation.benchmark              # about 35 minutes on an M4
+```
+
+## Limits
+
+- **Side collisions in roundabouts.** On maps 120 and 121 the ego car and another car touch sideways, with every sensor
+  healthy. The car has no right-of-way rules and only brakes for traffic predicted to cross its path.
+- **It can get stuck on ramp maps.** On maps 520 and 523 the car stops halfway and never gets going again. The cause has
+  not been investigated.
+- **A lidar that silently reports free space is not detected.** The monitor has no check for it.
+- **Not ISO 26262 compliant.** The doer/checker split, independent braking channel, bounded reaction times and safe
+  state are ideas from the standard. There is no hazard analysis, ASIL allocation or qualified toolchain.
+- **Simulation only.** One lighting condition, no weather, few vehicle models. The scores say nothing about real images.
+- The bird's-eye view assumes a flat road, which holds in MetaDrive.
+- The route comes from the simulator with synthetic error. There is no real localisation.
+- The car does not change lanes and does not read traffic lights.
+- The network was trained on cars and trucks only, never on pedestrians or cyclists.
+
+## Bugs worth knowing about
+
+- MetaDrive's colour camera paints lane markings with a slightly looser threshold than its semantic camera, so many clearly
+  visible dashes were labelled "road". The first model scored 0.937 mIoU against those labels. Against corrected labels the
+  same model scores 0.837, with a lane IoU of 0.45. After fixing the camera, re-recording and retraining, lane IoU is 0.96.
+- MetaDrive paints the sky the same pure white as lane lines in its semantic camera. Unfixed, about a third of each image
+  would have been labelled "lane line". Labels now use depth to tell them apart.
+- A frozen camera looks just like a parked car. An early monitor stopped correctly, declared itself healthy, and drove off
+  on the frozen image.
+- At a junction, the lane tracker followed a diverging line 2.3 m sideways and left the road.

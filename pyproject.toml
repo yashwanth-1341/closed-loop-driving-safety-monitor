@@ -1,0 +1,9 @@
+[project]
+name = "adpipe"
+version = "1.0.0"
+description = "Closed-loop driving stack with a deterministic safety monitor, in MetaDrive"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]

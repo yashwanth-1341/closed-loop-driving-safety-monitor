@@ -1,0 +1,13 @@
+metadrive-simulator==0.5.0
+torch
+torchvision
+segmentation-models-pytorch
+opencv-python
+numpy
+onnx
+onnxruntime
+onnxscript
+matplotlib
+pytest
+imageio
+imageio-ffmpeg
