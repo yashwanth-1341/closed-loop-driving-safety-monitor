@@ -14,7 +14,7 @@ from .collect import SPLIT
 ROADS = [("City centre", "Town10HD_Opt"), ("City", "Town03_Opt"), ("Highway", "Town06_Opt"),
          ("Small town", "Town01_Opt"), ("Countryside", "Town07_Opt")]
 WEATHERS = [("Noon", "noon"), ("Afternoon", "afternoon"), ("Overcast", "overcast"), ("Sunset", "sunset"),
-            ("Rain, day", "rain_day"), ("Rain, dusk", "rain_dusk"), ("Wet night", "wet_night"), ("Fog", "fog")]
+            ("Rain, day", "rain_day"), ("Rain, dusk", "rain_dusk"), ("Wet night", "wet_night")]
 COLOURS = np.array([[0, 0, 0], [200, 140, 60], [70, 215, 255], [72, 82, 240]], np.uint8)  # BGR: road, lane, vehicle
 CELL_W, SIDE, HEAD = K.W, 150, 40
 

@@ -102,6 +102,7 @@ def bev_panel(t: Telemetry) -> np.ndarray:
     half = C.EGO_WIDTH / 2
     (u0, v0), (u1, v1) = _bev_px(0, half) / K, _bev_px(-C.EGO_LENGTH, -half) / K
     _box(img, u0, v0, u1, v1, (235, 235, 235), 4)
+    _box(img, 528, 32, 632, 114, BG, 4)  # keeps lidar hits out of the legend
     for i, (name, col) in enumerate((("left fit", LEFT), ("right fit", RIGHT), ("trajectory", CENTRE), ("lidar hit", LIDAR))):
         cv2.circle(img, _s(540, 46 + 19 * i), 6, col, -1, cv2.LINE_AA)
         _text(img, name, 551, 50 + 19 * i, 0.42)

@@ -14,7 +14,37 @@ Full videos: [normal drive](docs/nominal.mp4) · [glare, monitor on](docs/glare_
 development maps, which were not used to train the network. The sharp camera image is rendered for the viewer only; the
 network sees 320x192 pixels.
 
-## Benchmark
+## CARLA: photorealistic towns, weather and light
+
+The same planning, control and safety code also runs in [CARLA 1.0](https://carla.org) (Unreal Engine 5). Only the
+segmentation network was fine-tuned, on 6,510 labelled CARLA images (870 more for
+choosing the checkpoint, 1,500 for the test below).
+
+![Six road types in seven conditions](docs/carla_gallery.jpg)
+
+*The same spot on each road in seven conditions. [Full-size gallery](docs/gallery.md).*
+
+| Road type | CARLA town | Used for |
+|---|---|---|
+| City centre, city | Town10HD, Town03 | Training |
+| Highway | Town06 | Training |
+| Small town | Town01 | Training |
+| Countryside | Town07 | Training |
+| Small town | Town02 | Choosing the best checkpoint |
+| Motorway, city | Town04, Town05 | **Test only, never seen in training** |
+
+![Training images with labels](docs/carla_training_examples.jpg)
+
+*Training images with their labels: road blue, lane markings yellow, vehicles red. An eighth condition, fog, was recorded
+too, but CARLA 1.0 hardly draws it, so it is not shown.*
+
+| Unseen town | mIoU | Drivable | Lane line | Vehicle |
+|---|---|---|---|---|
+| Town05, city | 0.866 | 0.971 | 0.792 | 0.725 |
+| Town04, motorway | 0.845 | 0.958 | 0.801 | 0.657 |
+| **Both, all conditions** | **0.858** | 0.964 | 0.796 | 0.703 |
+
+## Benchmark in MetaDrive
 
 20 maps, four per road type (roundabouts, highways, T-junctions, crossroads, ramps), never used for training, tuning or
 debugging. Code and thresholds were frozen before the first run.
@@ -92,7 +122,7 @@ flowchart LR
 | `adpipe/control/` | Pure Pursuit steering, curvature-aware speed control with car-following |
 | `adpipe/safety_monitor/` | Camera/lidar fusion, plausibility checks, AEB state machine, command limits |
 | `adpipe/simulation/` | MetaDrive: sensor rig, noisy navigation, fault injection, dataset recording |
-| `adpipe/carla_sim/` | The same interface for CARLA 1.0. Sensors, labels and vehicle are checked against a real server; fine-tuning is in progress, no driving results yet |
+| `adpipe/carla_sim/` | The same interface for CARLA 1.0. Adds recording, HD photos, geometry checks and weather |
 | `adpipe/evaluation/` | Closed-loop runner, benchmark, 4-panel dashboard, video and GIF export |
 | `tests/` | 82 tests, 6 more with the CARLA client; the logic tests need neither simulator nor network |
 
