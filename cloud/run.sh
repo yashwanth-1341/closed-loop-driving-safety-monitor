@@ -16,7 +16,9 @@ collect-small)  # Town02 picks the best checkpoint, Town04 (motorway) and Town05
          $py -m adpipe.carla_sim.collect --frames 120 --cars 6 --towns Town02_Opt Town07_Opt --weather rain_dusk rain_day sunset
          $py -m adpipe.carla_sim.collect --frames 120 --cars 6 --towns Town05_Opt Town04_Opt --weather rain_dusk sunset
          $py -m adpipe.carla_sim.collect --frames 102 --cars 6 --weather noon afternoon overcast wet_night fog ;;
-train)   $py -m adpipe.perception.train --init runs/seg/best.pt --epochs 15 --lr 5e-4
+train)   # Fine-tunes the MetaDrive network if it is there, otherwise starts from ImageNet weights.
+         if [ -f runs/seg/best.pt ]; then $py -m adpipe.perception.train --init runs/seg/best.pt --epochs 15 --lr 5e-4
+         else $py -m adpipe.perception.train --epochs 15; fi
          $py -m adpipe.perception.export
          $py -m adpipe.perception.calibrate
          $py -m adpipe.carla_sim.image_check ;;

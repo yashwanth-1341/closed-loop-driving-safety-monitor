@@ -164,6 +164,8 @@ python -m adpipe.evaluation.drive --family highway --seed 216 --fault camera_gla
 python -m adpipe.evaluation.gif runs/demo.gif runs/demo.mp4:2:12
 ```
 
+**On a cloud GPU, with CARLA:** [docs/cloud.md](docs/cloud.md) covers Vast.ai (tested), Lambda, AWS, Google Cloud and Azure.
+
 To repeat the benchmark, record its 20 maps first, then run it:
 
 ```bash

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Run once on a fresh Ubuntu 22.04 GPU machine with Docker (Vast.ai "Ubuntu 22.04 VM", RTX 4090, 200 GB disk).
+# Run once as root on a fresh Ubuntu 22.04 GPU machine with Docker. Platforms: docs/cloud.md.
+# Tested on a Vast.ai "Ubuntu 22.04 VM" with an RTX 4090 and 200 GB of disk.
 # Every step can be repeated. Stops with a clear message as soon as the machine turns out to be unsuitable.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -7,6 +8,7 @@ PACK=AdditionalMaps_1.0.tar.gz
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\nNOT USABLE: %s\n' "$*" >&2; exit 1; }
 
+[ "$(id -u)" = 0 ] || die "run this as root (sudo -i)"
 say "machine"
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader || die "no NVIDIA driver"
 [ "$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1 | cut -d. -f1)" -ge 550 ] || die "driver older than 550"
