@@ -16,6 +16,42 @@ training. Third: glare blinds the camera, the monitor rejects the image and the 
 
 The sharp camera image is rendered for the viewer only; the network sees 320x192 pixels.
 
+## Try it yourself
+
+This runs the MetaDrive version on a normal computer. No GPU, no training and no account needed. You need
+[git](https://git-scm.com) and [uv](https://docs.astral.sh/uv/getting-started/installation/), and about 3 GB of disk space.
+
+```bash
+# 1. Get the code and install it
+git clone --depth 1 https://github.com/yashwanth-1341/closed-loop-driving-safety-monitor.git
+cd closed-loop-driving-safety-monitor
+uv venv --python 3.11 .venv && source .venv/bin/activate
+uv pip install -r requirements.txt              # exact versions: requirements.lock.txt
+python -m metadrive.pull_asset                  # simulator 3D assets, 134 MB
+
+# 2. Download the trained networks, 68 MB
+curl -L https://github.com/yashwanth-1341/closed-loop-driving-safety-monitor/releases/download/v1.0/weights.tar.gz | tar xz
+
+# 3. Glare blinds the camera after 6 seconds and the car stops (under a minute on an M4)
+python -m adpipe.evaluation.drive --family highway --seed 216 --fault camera_glare --video runs/glare.mp4
+```
+
+Open `runs/glare.mp4` to see the four panels. The last line printed should contain `safe_stop`. More to try:
+
+```bash
+# The same road without a fault: ends with arrive_dest (about 3 minutes, most of it rendering the video)
+python -m adpipe.evaluation.drive --family highway --seed 216 --video runs/normal.mp4
+# Why the monitor matters: the camera freezes at a T-junction, once with it (safe_stop), once without (out_of_road)
+python -m adpipe.evaluation.drive --family t_junction --seed 316 --fault camera_freeze --both
+# All road types and faults
+python -m adpipe.evaluation.drive --help
+# Tests; those that need CARLA or recorded data are skipped
+python -m pytest
+```
+
+Tested on macOS with Apple silicon. Linux should work but has not been tried; on Windows use WSL. The CARLA version needs
+an NVIDIA GPU: see [docs/cloud.md](docs/cloud.md).
+
 ## CARLA: photorealistic towns, weather and light
 
 The same planning, control and safety code also runs in [CARLA 1.0](https://carla.org) (Unreal Engine 5). Only the
@@ -201,23 +237,15 @@ validation frames fell from 0.997 to 0.48, yet mean softmax confidence only move
 5th percentile of the winning logit in the road half of the image instead, which fell from 5.9 to 2.5. The threshold of 4.16
 flags every one of those glare frames and no clean one. `adpipe.perception.calibrate` reproduces it.
 
-## Run it
+## Train it yourself
+
+The networks above can be rebuilt from nothing. This overwrites the downloaded MetaDrive network.
 
 ```bash
-uv venv --python 3.11 .venv && source .venv/bin/activate
-uv pip install -r requirements.txt              # exact versions: requirements.lock.txt
-python -m metadrive.pull_asset                  # simulator 3D assets, 134 MB
-
 python -m adpipe.simulation.collect             # 60 maps, 6,000 frames
-python -m adpipe.perception.train --epochs 12   # Apple GPU (mps)
+python -m adpipe.perception.train --epochs 12   # Apple GPU (mps) or NVIDIA (cuda)
 python -m adpipe.perception.export              # ONNX, parity check, latency benchmark
 python -m adpipe.perception.calibrate           # confidence threshold; copy it to MIN_CONFIDENCE in aeb.py
-python -m pytest
-
-# One drive with the 4-panel video
-python -m adpipe.evaluation.drive --family highway --seed 216 --fault camera_glare --video runs/demo.mp4
-# Best 10 seconds as a GIF
-python -m adpipe.evaluation.gif runs/demo.gif runs/demo.mp4:2:12
 ```
 
 **On a cloud GPU, with CARLA:** [docs/cloud.md](docs/cloud.md) covers Vast.ai (tested), Lambda, AWS, Google Cloud and Azure.

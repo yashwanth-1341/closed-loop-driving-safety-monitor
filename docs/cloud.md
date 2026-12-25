@@ -7,7 +7,7 @@ There are two parts, with very different needs:
 | **MetaDrive**: benchmark, fault injection, 4-panel video | Python 3.11, no GPU required | A laptop, or any cloud machine |
 | **CARLA 1.0**: photorealistic towns, weather, fine-tuning | NVIDIA RTX GPU, Docker, Ubuntu 22.04 | A rented GPU **virtual machine** |
 
-If you only want to see the stack drive, start with MetaDrive and the [README](../README.md#run-it). The rest of this page
+If you only want to see the stack drive, start with MetaDrive and the [README](../README.md#try-it-yourself). The rest of this page
 is about CARLA.
 
 ## What the machine must have
@@ -47,7 +47,14 @@ Only Vast.ai has been tested. The others meet the requirements on paper, accordi
    cloud/setup.sh
    ```
 
-4. Work through the steps. Recording skips scenes that are already complete, so it can be restarted.
+4. **Shortcut:** to only watch it drive, download the trained networks and go straight to the videos.
+
+   ```bash
+   curl -L https://github.com/yashwanth-1341/closed-loop-driving-safety-monitor/releases/download/v1.0/weights.tar.gz | tar xz
+   cloud/run.sh videos-small
+   ```
+
+   To rebuild everything instead, work through the steps. Recording skips scenes that are already complete, so it can be restarted.
 
    ```bash
    cloud/run.sh check           # sensors, geometry and vehicle against the real simulator
@@ -57,8 +64,7 @@ Only Vast.ai has been tested. The others meet the requirements on paper, accordi
    cloud/run.sh videos-small    # closed-loop drives with the 4-panel video
    ```
 
-   The training step fine-tunes the MetaDrive network if `runs/seg/best.pt` exists (train it first with the commands in the
-   README, then copy it over). Otherwise it starts from ImageNet weights.
+   The training step fine-tunes the MetaDrive network if `runs/seg/best.pt` exists (it is part of the download above). Otherwise it starts from ImageNet weights.
 
 5. Copy the results to your own computer:
 
