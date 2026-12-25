@@ -199,3 +199,7 @@ python -m adpipe.evaluation.benchmark              # about 35 minutes on an M4
 - A frozen camera looks just like a parked car. An early monitor stopped correctly, declared itself healthy, and drove off
   on the frozen image.
 - At a junction, the lane tracker followed a diverging line 2.3 m sideways and left the road.
+
+## Licence
+
+[MIT](LICENSE) for the code in this repository. MetaDrive and CARLA are separate projects with their own licences.
